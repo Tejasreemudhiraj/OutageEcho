@@ -89,10 +89,15 @@ def organize_memories(memories):
 st.set_page_config(page_title="OutageEcho", page_icon="🛰️", layout="wide")
 st.title("🛰️ OutageEcho")
 st.caption("Every incident leaves an echo. Make the next response smarter.")
+def get_setting(name, default=""):
+    try:
+        return st.secrets.get(name, os.getenv(name, default))
+    except Exception:
+        return os.getenv(name, default)
 
-api_key = os.getenv("HINDSIGHT_API_KEY", "")
-base_url = os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai")
-bank_id = os.getenv("HINDSIGHT_BANK_ID", "outageecho-incidents")
+api_key = get_setting("HINDSIGHT_API_KEY")
+base_url = get_setting("HINDSIGHT_BASE_URL", "https://api.hindsight.ai")
+bank_id = get_setting("HINDSIGHT_BANK_ID", "outageecho-incidents")
 
 print("API KEY LOADED:", bool(api_key))
 print("BASE URL:", base_url)
