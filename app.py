@@ -34,7 +34,6 @@ bank_id = get_setting(
 )
 
 
-@st.cache_resource
 def get_hindsight_client(url, key):
     return Hindsight(base_url=url, api_key=key)
 
