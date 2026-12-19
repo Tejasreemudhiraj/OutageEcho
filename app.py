@@ -789,6 +789,18 @@ Important:
 - Do not invent previous incidents or evidence.
 - Do not claim that any action has been executed.
 - If memory contains no relevant information, state that clearly.
+Important Evidence Rules:
+
+- Treat Hindsight memories as historical records, NOT live system verification.
+- Never label a root cause as CONFIRMED unless the current incident evidence directly verifies it.
+- Use "Likely Cause" when the explanation is supported by historical similarities but not independently verified.
+- Clearly separate confirmed facts, historical observations, hypotheses, and missing evidence.
+- Never assume that incidents on different dates are separate incidents unless the records establish this.
+- Never invent incident dates, services, resolutions, metrics, or deployment details.
+- Recommend recovery actions without claiming they have been executed.
+- Do not present historical resolutions as guaranteed solutions for the current incident.
+- If evidence is insufficient, explicitly state what needs verification.
+- Keep the report concise, structured, and technically accurate.
 """
 
             try:
@@ -817,33 +829,64 @@ Important:
             st.write(result)
 
         else:
-            seen = set()
-            displayed = 0
+            import re
+            from difflib import SequenceMatcher
+
+            unique_memories = []
 
             for memory in memories:
-
                 content = getattr(memory, "text", str(memory)).strip()
 
-                if content and content not in seen:
-                    seen.add(content)
-                    displayed += 1
+                if not content:
+                    continue
 
+                normalized = " ".join(
+                    re.findall(r"[a-z0-9]+", content.lower())
+                )
+
+                if not normalized:
+                    continue
+
+                duplicate = False
+
+                for existing in unique_memories:
+                    existing_normalized = " ".join(
+                        re.findall(r"[a-z0-9]+", existing.lower())
+                    )
+
+                    similarity = SequenceMatcher(
+                        None, normalized, existing_normalized
+                    ).ratio()
+
+                    if similarity >= 0.78:
+                        duplicate = True
+                        break
+
+                if not duplicate:
+                    unique_memories.append(content)
+
+            if unique_memories:
+                for content in unique_memories[:10]:
                     with st.container(border=True):
                         st.write(content)
+            else:
+                st.info("No matching incident memories found.")    
 
-            if displayed == 0:
-                st.info("No matching incident memories found.")
+            if st.session_state.analysis_result is not None:
 
-    if st.session_state.analysis_result is not None:
+                st.markdown("---")
+                st.markdown("### ✧ Investigation Report")
 
-        st.markdown("---")
-        st.markdown("### ✧ Investigation Report")
+                report = st.session_state.analysis_result
 
-        with st.container(border=True):
-            st.write(st.session_state.analysis_result)
+                if isinstance(report, dict):
+                    report_text = report.get("text", str(report))
+                else:
+                    report_text = getattr(report, "text", str(report))
 
-
-# =====================================================
+                with st.container(border=True):
+                    st.markdown(report_text)
+                    # =====================================================
 # TAB 3 — INCIDENT HISTORY
 # =====================================================
 
@@ -855,7 +898,7 @@ with tab3:
         <div>
             <div class="section-name">Organizational Memory</div>
             <div class="section-subtitle">
-                Explore recorded incidents and retrieve previous operational knowledge.
+                Search and retrieve previously recorded incidents.
             </div>
         </div>
     </div>
@@ -866,20 +909,14 @@ with tab3:
         placeholder="Search by service, error, root cause, or keyword..."
     )
 
-    search_history = st.button(
-        "⌕  Search Memory Bank",
-        use_container_width=True
-    )
-
-    if search_history:
+    if st.button("⌕ Search Memory Bank", use_container_width=True):
 
         if not history_query.strip():
             st.warning("Enter a search term.")
 
         else:
             try:
-                with st.spinner("Retrieving organizational memory..."):
-
+                with st.spinner("Searching memory bank..."):
                     result = run_hindsight(
                         "recall",
                         bank_id=bank_id,
@@ -894,7 +931,6 @@ with tab3:
 
     if st.session_state.history_results is not None:
 
-        st.markdown("---")
         st.markdown("### ◷ Retrieved Incident Records")
 
         result = st.session_state.history_results
@@ -904,24 +940,12 @@ with tab3:
             st.write(result)
 
         else:
-            seen = set()
-            displayed = 0
-
             for memory in memories:
-
                 content = getattr(memory, "text", str(memory)).strip()
 
-                if content and content not in seen:
-                    seen.add(content)
-                    displayed += 1
-
+                if content:
                     with st.container(border=True):
                         st.write(content)
-
-            if displayed == 0:
-                st.info("No matching memories found.")
-
-
 # =====================================================
 # FOOTER
 # =====================================================
