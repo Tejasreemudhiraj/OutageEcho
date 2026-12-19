@@ -1,4 +1,6 @@
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import os
 import streamlit as st
 from dotenv import load_dotenv
@@ -37,6 +39,26 @@ bank_id = get_setting(
 def get_hindsight_client(url, key):
     return Hindsight(base_url=url, api_key=key)
 
+def run_hindsight(operation, **kwargs):
+    def worker():
+        async def task():
+            client = Hindsight(
+                base_url=base_url,
+                api_key=api_key
+            )
+            try:
+                method = getattr(client, f"a{operation}")
+                return await method(**kwargs)
+            finally:
+                await client.aclose()
+
+        return asyncio.run(task())
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(worker).result()
+
+# ---------------- CONNECTION ----------------
+
 
 # ---------------- CONNECTION ----------------
 
@@ -48,8 +70,7 @@ if not api_key:
     st.stop()
 
 try:
-    hindsight = get_hindsight_client(base_url, api_key)
-    hindsight.get_version()
+    run_hindsight("get_version")
 
     st.sidebar.success("Hindsight connection verified!")
     st.sidebar.write(f"Memory bank: {bank_id}")
@@ -58,6 +79,7 @@ except Exception as e:
     st.sidebar.error("Hindsight connection failed.")
     st.error(f"Connection error: {e}")
     st.stop()
+
 
 
 # ---------------- SESSION STATE ----------------
@@ -159,7 +181,8 @@ Prevention and Follow-up:
 """
 
         try:
-            hindsight.retain(
+            run_hindsight(
+                "retain",
                 bank_id=bank_id,
                 content=incident_record
             )
@@ -205,7 +228,8 @@ with col1:
             with st.spinner("Searching Hindsight memories..."):
 
                 try:
-                    result = hindsight.recall(
+                    result = run_hindsight(
+                        "recall",
                         bank_id=bank_id,
                         query=current_incident
                     )
@@ -233,7 +257,8 @@ with col2:
             with st.spinner("Generating incident analysis..."):
 
                 try:
-                    result = hindsight.reflect(
+                    result = run_hindsight(
+                        "reflect",
                         bank_id=bank_id,
                         query=f"""
 Analyze this incident using relevant historical memories.
@@ -303,6 +328,47 @@ if st.session_state.analysis_result is not None:
     st.write(
         getattr(analysis, "text", analysis)
     )
+
+
+# ---------------- INCIDENT HISTORY ----------------
+
+st.divider()
+st.header("3. Search Incident History")
+
+history_query = st.text_input(
+    "Search previous incidents",
+    placeholder="Example: database connection failures"
+)
+
+if st.button("Search Incident History"):
+
+    if not history_query.strip():
+        st.warning("Enter a search term.")
+
+    else:
+        with st.spinner("Searching incident history..."):
+
+            try:
+                history = run_hindsight(
+                    "recall",
+                    bank_id=bank_id,
+                    query=history_query
+                )
+
+                memories = getattr(history, "results", [])
+
+                if memories:
+                    for memory in memories:
+                        st.markdown("---")
+                        st.write(
+                            getattr(memory, "text", str(memory))
+                        )
+
+                else:
+                    st.info("No matching incidents found.")
+
+            except Exception as e:
+                st.error(f"History search failed: {e}")
 
 
 # ---------------- FOOTER ----------------
